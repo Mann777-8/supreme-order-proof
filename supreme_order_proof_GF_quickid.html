@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supreme Order Proof</title>
+<style>
+:root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#172033;background:#f3f5f8}
+*{box-sizing:border-box}body{margin:0;padding:16px}.app{max-width:760px;margin:0 auto;background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 10px 35px #15203a16}
+header{background:#111827;color:white;padding:22px 20px}header h1{font-size:21px;margin:0}header p{margin:5px 0 0;color:#cbd5e1;font-size:13px}
+main{padding:18px}.preview{width:100%;min-height:240px;background:#111827;border-radius:14px;display:flex;align-items:center;justify-content:center;color:white;overflow:hidden;position:relative}
+video{width:100%;max-height:420px;object-fit:cover;display:none}#previewPlaceholder{padding:25px;text-align:center}#previewPlaceholder .camera{font-size:42px}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.btn{border:0;border-radius:11px;padding:13px 16px;font-weight:700;cursor:pointer;background:#e5e7eb;color:#172033}.primary{background:#15803d;color:white}.dark{background:#111827;color:white}.warn{background:#fef3c7;color:#92400e}.btn:disabled{opacity:.45;cursor:not-allowed}
+label{display:block;font-size:13px;font-weight:700;margin:15px 0 6px}input{width:100%;padding:14px;border:1px solid #d1d5db;border-radius:11px;font-size:17px}#capturePreview{display:none;width:100%;border-radius:12px;margin-top:10px}
+#status{padding:11px;border-radius:10px;background:#f1f5f9;font-size:13px;margin:12px 0}.record{border:1px solid #e5e7eb;padding:12px;border-radius:12px;margin-top:10px}.record img{width:100%;max-width:260px;border-radius:9px;display:block;margin-top:8px}.muted{color:#64748b;font-size:12px}.records{display:grid;gap:10px}.row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+hr{border:0;border-top:1px solid #e5e7eb;margin:20px 0}
+</style>
+</head>
+<body>
+<div class="app">
+<header><h1>🍗 SUPREME ORDER PROOF</h1><p>Capture & simpan gambar makanan mengikut Order ID</p></header>
+<main>
+<div class="preview"><video id="video" playsinline autoplay></video><div id="previewPlaceholder"><div class="camera">📷</div><p>Preview kamera akan muncul di sini</p><p class="muted" style="color:#cbd5e1">Tekan “Aktifkan Kamera” dan benarkan akses kamera</p></div></div>
+<div class="actions"><button class="btn dark" id="start">Aktifkan Kamera</button><button class="btn" id="stop" disabled>Matikan Kamera</button></div>
+<label for="orderId">ORDER ID</label>
+<div style="display:flex;align-items:center;border:1px solid #d1d5db;border-radius:11px;overflow:hidden;background:#fff">
+<span style="padding:14px;background:#f1f5f9;font-size:17px;font-weight:800;color:#172033">GF-</span>
+<input id="orderId" placeholder="444" autocomplete="off" inputmode="numeric" pattern="[0-9]*" style="border:0;border-radius:0;flex:1;min-width:0">
+</div>
+<p class="muted">Masukkan nombor sahaja, contoh 444 → GF-444</p>
+<div class="actions"><button class="btn primary" id="capture" disabled>📸 Capture gambar</button><button class="btn" id="retake" style="display:none">Ambil semula</button></div>
+<img id="capturePreview" alt="Preview gambar yang dicapture">
+<div class="actions"><button class="btn primary" id="save" disabled>Simpan rekod</button></div>
+<div id="status">Demo prototype: gambar disimpan dalam storan browser peranti ini sahaja.</div>
+<hr><div class="row"><h2 style="font-size:18px;margin:0">Arkib bulanan</h2><button class="btn warn" id="export">Export rekod</button></div>
+<label for="monthFilter">Pilih bulan</label><input id="monthFilter" type="month">
+<label for="search">Cari Order ID</label><input id="search" placeholder="Cari GF-444...">
+<div id="monthSummary" class="muted" style="margin-top:10px"></div><div class="records" id="records"></div>
+<p class="muted">Prototype ini menyimpan rekod secara lokal dalam browser. Ia belum sync cloud dan belum upload ke GrabMerchant. Untuk penggunaan sebenar berbilang staf, perlu sambungan storan cloud dan ujian pada iPad.</p>
+</main></div>
+<canvas id="canvas" style="display:none"></canvas>
+<script>
+const video=document.getElementById('video'), placeholder=document.getElementById('previewPlaceholder');
+const capture=document.getElementById('capture'), save=document.getElementById('save'), preview=document.getElementById('capturePreview'), canvas=document.getElementById('canvas');
+let stream=null, captured=null, records=[];
+try{records=JSON.parse(localStorage.getItem('supremeProofRecords')||'[]')}catch(e){records=[]}
+function status(msg){document.getElementById('status').textContent=msg}
+function render(){
+ const q=document.getElementById('search').value.trim().toLowerCase();
+ const mf=document.getElementById('monthFilter').value;
+ const box=document.getElementById('records');box.innerHTML='';
+ const filtered=records.filter(r=>r.id.toLowerCase().includes(q)&&(!mf||r.time.slice(0,7)===mf)).sort((a,b)=>b.time.localeCompare(a.time));
+ const grouped={};filtered.forEach(r=>{const d=new Date(r.time);const key=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');(grouped[key]||(grouped[key]=[])).push(r)});
+ document.getElementById('monthSummary').textContent=mf?('Jumlah rekod bulan ini: '+filtered.length+' gambar dalam '+Object.keys(grouped).length+' hari'):'Pilih bulan untuk lihat arkib mengikut hari.';
+ Object.entries(grouped).forEach(([day,items])=>{
+  const dayHeader=document.createElement('details');dayHeader.className='record';
+  const sum=document.createElement('summary');sum.style.cursor='pointer';sum.style.fontWeight='700';sum.textContent=day+' — '+items.length+' order';dayHeader.appendChild(sum);
+  items.forEach(r=>{
+   const div=document.createElement('div');div.className='record';
+   const date=new Date(r.time).toLocaleString();
+   div.innerHTML='<div class="row"><strong></strong><span class="muted"></span></div>';
+   div.querySelector('strong').textContent=r.id;div.querySelector('span').textContent=date;
+   const img=document.createElement('img');img.src=r.image;img.alt='Order proof '+r.id;div.appendChild(img);
+   const dl=document.createElement('button');dl.className='btn';dl.style.marginTop='8px';dl.textContent='Download gambar';
+   dl.onclick=()=>{const a=document.createElement('a');a.href=r.image;a.download=r.id.replace(/[^a-z0-9-_]/gi,'_')+'.jpg';a.click()};div.appendChild(dl);dayHeader.appendChild(div);
+  });
+  box.appendChild(dayHeader);
+ });if(!box.children.length)box.innerHTML='<p class="muted">Tiada rekod dijumpai.</p>';
+}
+document.getElementById('start').onclick=async()=>{try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});video.srcObject=stream;video.style.display='block';placeholder.style.display='none';capture.disabled=false;document.getElementById('stop').disabled=false;status('Kamera aktif. Masukkan Order ID dan capture.')}catch(e){status('Kamera tidak dapat dibuka. Pastikan browser dibenarkan akses kamera dan halaman dibuka melalui HTTPS atau localhost.')}};
+document.getElementById('stop').onclick=()=>{if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}video.style.display='none';placeholder.style.display='block';capture.disabled=true;document.getElementById('stop').disabled=true;status('Kamera dimatikan.')};
+capture.onclick=()=>{if(!document.getElementById('orderId').value.trim()||!/^[0-9]+$/.test(document.getElementById('orderId').value.trim())){status('Masukkan nombor Order ID sahaja.');return}if(!video.videoWidth){status('Kamera belum bersedia.');return}canvas.width=video.videoWidth;canvas.height=video.videoHeight;canvas.getContext('2d').drawImage(video,0,0);captured=canvas.toDataURL('image/jpeg',.82);preview.src=captured;preview.style.display='block';save.disabled=false;status('Gambar dicapture. Semak preview sebelum simpan.')};
+document.getElementById('retake').onclick=()=>{captured=null;preview.style.display='none';save.disabled=true};
+save.onclick=()=>{const digits=document.getElementById('orderId').value.trim();const id='GF-'+digits;if(!digits||!/^[0-9]+$/.test(digits)||!captured)return;const rec={id,image:captured,time:new Date().toISOString()};try{records.push(rec);localStorage.setItem('supremeProofRecords',JSON.stringify(records));document.getElementById('orderId').value='';preview.style.display='none';captured=null;save.disabled=true;status('Rekod '+id+' berjaya disimpan pada browser peranti ini.');render()}catch(e){status('Storan browser penuh. Export atau padam rekod lama, atau gunakan versi cloud.')}};
+document.getElementById('orderId').addEventListener('input',e=>{e.target.value=e.target.value.replace(/\\D/g,'')});
+document.getElementById('search').oninput=render;document.getElementById('monthFilter').onchange=render;
+document.getElementById('export').onclick=()=>{const blob=new Blob([JSON.stringify(records.map(({image,...r})=>r),null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='supreme-order-proof-records.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+render();
+</script>
+</body>
+</html>
